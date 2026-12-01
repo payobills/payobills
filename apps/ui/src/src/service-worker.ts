@@ -3,6 +3,7 @@
 // Ref: https://dev.to/100lvlmaster/create-a-pwa-with-sveltekit-svelte-a36
 
 import { build, files, version } from "$service-worker";
+import { CONSTANTS } from "./constants";
 
 const worker = self as unknown as ServiceWorkerGlobalScope;
 const FILES = `cache${version}`;
@@ -28,7 +29,9 @@ worker.addEventListener("activate", (event) => {
 		caches.keys().then(async (keys) => {
 			// delete old caches
 			for (const key of keys) {
-				if (key !== FILES) await caches.delete(key);
+				// keep the share-target cache so a pending shared statement survives an update
+				if (key !== FILES && key !== CONSTANTS.SHARE_TARGET_CACHE)
+					await caches.delete(key);
 			}
 
 			worker.clients.claim();
@@ -54,6 +57,49 @@ async function fetchAndCache(request: Request) {
 		throw err;
 	}
 }
+
+/**
+ * Web Share Target: the OS share sheet POSTs the shared PDF here (see
+ * share_target in manifest.json). Stash it in a cache and redirect to the
+ * page that lets the user attach it to a bill as a statement.
+ */
+worker.addEventListener("fetch", (event) => {
+	const url = new URL(event.request.url);
+	if (
+		event.request.method !== "POST" ||
+		url.origin !== self.location.origin ||
+		url.pathname !== CONSTANTS.SHARE_TARGET_PATH
+	)
+		return;
+
+	event.respondWith(
+		(async () => {
+			const redirectTo = new URL(
+				CONSTANTS.SHARE_STATEMENT_PAGE,
+				self.location.origin,
+			);
+			try {
+				const formData = await event.request.formData();
+				const file = formData.get("statement");
+				if (file instanceof File) {
+					const cache = await caches.open(CONSTANTS.SHARE_TARGET_CACHE);
+					await cache.put(
+						CONSTANTS.SHARED_STATEMENT_KEY,
+						new Response(file, {
+							headers: {
+								"content-type": file.type || "application/pdf",
+								"x-file-name": encodeURIComponent(file.name),
+							},
+						}),
+					);
+				}
+			} catch (err) {
+				console.error("Unable to read shared statement", err);
+			}
+			return Response.redirect(redirectTo.href, 303);
+		})(),
+	);
+});
 
 worker.addEventListener("fetch", (event) => {
 	if (event.request.method !== "GET" || event.request.headers.has("range"))

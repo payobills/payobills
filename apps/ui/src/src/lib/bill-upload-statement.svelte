@@ -3,6 +3,8 @@ import type { BillDTO } from "$lib/types";
 
 export let bill: BillDTO;
 export let onBillStatementFormUpload: any;
+/** A file handed in from elsewhere (e.g. the share target); hides the file picker. */
+export let file: File | undefined = undefined;
 
 let rightNow = new Date();
 let billPeriod: string = `${rightNow.getFullYear()}-${rightNow.getMonth() + 1}`;
@@ -23,12 +25,13 @@ $: billPeriodDetails = {
     : new Date("invalid"),
 };
 
-let selectedFiles: any;
+let selectedFiles: FileList | undefined;
+$: billStatementFile = file ?? selectedFiles?.[0];
 </script>
 
 <form
   on:submit|preventDefault={() =>
-    onBillStatementFormUpload({ bill, billStatementFile: selectedFiles[0], billPeriodDetails })}
+    onBillStatementFormUpload({ bill, billStatementFile, billPeriodDetails })}
 >
   <label for="billPeriod"
     >Bill Period:
@@ -42,15 +45,17 @@ let selectedFiles: any;
 
   <br>
 
-  <label
-    >Choose file:
-    <input type="file" bind:files={selectedFiles} /></label
-  >
-  {#if selectedFiles}
-    Selected file: {selectedFiles.name}
+  {#if !file}
+    <label
+      >Choose file:
+      <input type="file" bind:files={selectedFiles} /></label
+    >
+  {/if}
+  {#if billStatementFile}
+    Selected file: {billStatementFile.name}
   {:else}
     No file chosen
   {/if}
 
-  <button type="submit">Submit</button>
+  <button type="submit" disabled={!billStatementFile}>Submit</button>
 </form>
