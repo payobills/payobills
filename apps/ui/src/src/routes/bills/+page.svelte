@@ -13,6 +13,10 @@ import { browser } from "$app/environment";
 import type { BillDTO } from "$lib/types";
 import RecordPaymentForm from "$lib/record-payment-form.svelte";
 import UiDrawer from "$lib/ui-drawer.svelte";
+import {
+  uploadBillStatement,
+  type UploadBillStatementInput,
+} from "$utils/upload-bill-statement";
 
 let billId: any;
 let billByIdQuery: any;
@@ -110,95 +114,9 @@ onMount(async () => {
   await load();
 });
 
-interface FileUploadResult {
-  data: {
-    id: string;
-  };
-}
-
-const onBillStatementFormUpload = async (inputs: {
-  bill: BillDTO;
-  billStatementFile: File;
-  billPeriodDetails: any;
-}) => {
+const onBillStatementFormUpload = async (inputs: UploadBillStatementInput) => {
   try {
-    const formdata = new FormData();
-    formdata.append(
-      "tags",
-      JSON.stringify({
-        CorrelationID: inputs.bill.id,
-        Type: "BILL_STATEMENT",
-        Note: inputs.billStatementFile.name,
-      }),
-    );
-
-    formdata.append(
-      "file",
-      inputs.billStatementFile,
-      inputs.billStatementFile.name,
-    );
-
-    const response = await fetch("/files/files", {
-      method: "POST",
-      body: formdata,
-    });
-
-    if (!response.ok) {
-      throw new Error(`File upload failed: ${response.statusText}`);
-    }
-
-    const fileUploadResult = (await response.json()) as FileUploadResult;
-
-    const { error } = await $billsUrql
-      .mutation(
-        gql`
-            mutation (
-              $fileId: Int!
-              $billId: Int!
-              $billPeriodStartDate: String!
-              $billPeriodEndDate: String!
-            ) {
-              addBillStatement(
-                dto: {
-                  notes: ""
-                  startDate: $billPeriodStartDate
-                  endDate: $billPeriodEndDate
-                  file: { id: $fileId }
-                  bill: { id: $billId }
-                }
-              ) {
-                id
-                startDate
-                endDate
-                notes
-                bill {
-                  id
-                  name
-                }
-              }
-            }
-          `,
-        {
-          billId: +inputs.bill.id,
-          fileId: +fileUploadResult.data.id,
-          billPeriodStartDate: Intl.DateTimeFormat("en-CA", {
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-          }).format(inputs.billPeriodDetails.billStartDate.getTime()),
-          billPeriodEndDate: Intl.DateTimeFormat("en-CA", {
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-          }).format(inputs.billPeriodDetails.billEndDate.getTime()),
-        },
-      )
-      .toPromise();
-
-    if (error) {
-      throw error;
-    }
-
+    await uploadBillStatement($billsUrql, inputs);
     uploadStatementResult = true;
     refreshKey = Date.now(); // Refresh the query to show the new statement
   } catch (error) {
