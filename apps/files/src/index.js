@@ -13,6 +13,7 @@ require('graphql-import-node/register');
 
 const NocoDbClientFactory = require('./nocodb-client.factory');
 const rabbitmqChannelFactory = require("./rabbitmq-channel.factory");
+const PaperlessClientFactory = require('./paperless-client.factory');
 
 const { postFile } = require("./post-file.route");
 const { getFile } = require("./get-file.route");
@@ -32,9 +33,12 @@ async function main() {
   var nocoDbClient = await NocoDbClientFactory.generate();
   var rabbitChannel = await rabbitmqChannelFactory.generate();
 
+  var paperless = PaperlessClientFactory.generate();
+
   const DI = {
     nocoDbClient,
-    rabbitChannel
+    rabbitChannel,
+    paperless
   };
 
   const typeDefs = gql`
