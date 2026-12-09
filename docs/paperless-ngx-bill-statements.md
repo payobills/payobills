@@ -58,9 +58,9 @@ On startup the service logs either `Paperless-ngx enabled at ...` or `Paperless-
 
 ## Enabling it
 
-Paperless itself is deployed from `kube-homelab` (`molecules/cluster-resources/apps/paperless-ngx`, namespace `homelab--paperless-ngx`).
+Paperless itself is deployed from `kube-homelab` (`molecules/cluster-resources/apps/paperless-ngx`, namespace `homelab--paperless-ngx`). That repo knows nothing about payobills. Its README covers only the generic part, *API access for in-cluster clients*. All payobills-specific setup is here.
 
-1. In Paperless, open **Profile → API Auth Token** and generate a token. A dedicated `payobills` user keeps ownership of these documents separate.
+1. In Paperless, create a dedicated `payobills` user with **Document: add** and **Tag: view, add** (the service creates its tags if they are missing). Log in as that user, open **Profile → API Auth Token** and generate a token. Use a dedicated user: generating a token replaces the user's previous one and would break any other client using it. It also keeps ownership of these documents separate.
 2. Create the secret in the payobills namespace and restart `files`:
 
    ```bash
