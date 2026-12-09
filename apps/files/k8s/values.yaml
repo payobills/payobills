@@ -53,6 +53,20 @@ pod:
       secretKeyRef:
         key: connection-string
         name: rabbitmq
+  # Optional: copy uploaded bill statements into Paperless-ngx with tags.
+  # Disabled unless the paperless-ngx-token secret exists.
+  - name: PAPERLESS_BASE_URL
+    value: 'http://paperless-ngx.homelab--paperless-ngx.svc.cluster.local:8000'
+  - name: PAPERLESS_TOKEN
+    valueFrom:
+      secretKeyRef:
+        key: token
+        name: paperless-ngx-token
+        optional: true
+  - name: PAPERLESS_FILE_TYPES
+    value: 'BILL_STATEMENT'
+  - name: PAPERLESS_TAGS
+    value: 'payobills,bill-statement'
 podSecurityContext: {}
   # fsGroup: 2000
 
