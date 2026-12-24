@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Caching.Memory;
 using Payobills.Payments.NocoDB;
 using Payobills.Payments.Services.Contracts;
 using Payobills.Payments.Services.Contracts.DTOs;
@@ -7,11 +8,18 @@ namespace Payobills.Payments.Services;
 
 public class TransactionStatsNocoDBService : ITransactionStatsService
 {
-    private readonly NocoDBClientService nocoDBClientService;
+    // Stats are aggregate counts over the whole transactions table (NocoDB group-by / count),
+    // which is slow on the homelab. A short TTL keeps the home page and summary page snappy on
+    // repeat loads while still reflecting new/parsed transactions within a minute.
+    private static readonly TimeSpan StatsCacheTtl = TimeSpan.FromSeconds(45);
 
-    public TransactionStatsNocoDBService(NocoDBClientService nocoDBClientService)
+    private readonly NocoDBClientService nocoDBClientService;
+    private readonly IMemoryCache cache;
+
+    public TransactionStatsNocoDBService(NocoDBClientService nocoDBClientService, IMemoryCache cache)
     {
         this.nocoDBClientService = nocoDBClientService;
+        this.cache = cache;
     }
 
     public async Task<IEnumerable<TransactionStatDTO>> GetTransactionStatsAsync(TransactionStatsFiltersInput? filters)
@@ -22,14 +30,29 @@ public class TransactionStatsNocoDBService : ITransactionStatsService
         var tasks = new List<Task<IEnumerable<TransactionStatDTO>>>();
 
         if (scope is null or TransactionStatScope.Parse)
-            tasks.Add(GetParseStatsAsync(fromDate));
+            tasks.Add(Cached(TransactionStatScope.Parse, fromDate, GetParseStatsAsync));
         if (scope is null or TransactionStatScope.Tags)
-            tasks.Add(GetTagStatsAsync(fromDate));
+            tasks.Add(Cached(TransactionStatScope.Tags, fromDate, GetTagStatsAsync));
         if (scope is null or TransactionStatScope.Currency)
-            tasks.Add(GetCurrencyStatsAsync(fromDate));
+            tasks.Add(Cached(TransactionStatScope.Currency, fromDate, GetCurrencyStatsAsync));
 
         var results = await Task.WhenAll(tasks);
         return results.SelectMany(r => r);
+    }
+
+    // GetOrCreateAsync does not cache when the factory throws, so a NocoDB failure is never cached.
+    private async Task<IEnumerable<TransactionStatDTO>> Cached(
+        TransactionStatScope scope,
+        string? fromDate,
+        Func<string?, Task<IEnumerable<TransactionStatDTO>>> factory)
+    {
+        var stats = await cache.GetOrCreateAsync($"transaction-stats:{scope}:{fromDate}", entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = StatsCacheTtl;
+            return factory(fromDate);
+        });
+
+        return stats ?? Enumerable.Empty<TransactionStatDTO>();
     }
 
     private async Task<IEnumerable<TransactionStatDTO>> GetParseStatsAsync(string? fromDate)
@@ -102,6 +125,7 @@ public class TransactionStatsNocoDBService : ITransactionStatsService
             {
                 Stat = $"currency_{r["Currency"].GetString()!.ToLowerInvariant()}",
                 Value = (r.TryGetValue("count", out var c) ? c.GetInt32() : 0).ToString(),
-            });
+            })
+            .ToList(); // materialize: this result is cached, so don't hold a lazy query over the response
     }
 }
