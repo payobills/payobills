@@ -25,6 +25,7 @@ builder.Services.Configure<RabbitMQOptions>(builder.Configuration.GetRequiredSec
 builder.Services.Configure<PayobillsNocoDBOptions>(builder.Configuration.GetRequiredSection(nameof(PayobillsNocoDBOptions)));
 
 // bills
+builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<HttpClient>();
 builder.Services.AddScoped<NocoDBClientService>();
 builder.Services.AddScoped<ITransactionsService, TransactionsNocoDBService>();
